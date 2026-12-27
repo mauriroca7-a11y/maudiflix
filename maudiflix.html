@@ -394,6 +394,7 @@ function pintarFavs(){
   const p=PERF[0]||{}, m=FAVS[p.id||"p0"]||{};
   let ids=Object.keys(m);
   if(GAL){ const orden=GAL.flatMap(c=>c.fotos.map(f=>f.id)); ids=orden.filter(id=>m[id]); }
+  ids=ids.filter(id=>!OCULTAS[id]);
   $("#favTit").textContent="Fotos favoritas"+(p.nombre?" de "+p.nombre:"");
   $("#favRow").innerHTML=ids.length?ids.map(id=>`<div class="card tall" onclick="abrirFavs()"><div class="thumb"><img loading="lazy" referrerpolicy="no-referrer" src="${gThumb(id,400)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></div></div>`).join(""):'<p style="color:#999;font-size:14px">Marca con ♥ las fotos del álbum y aparecerán aquí.</p>';
 }
@@ -556,6 +557,21 @@ const gThumb=(id,w)=>`https://drive.google.com/thumbnail?id=${id}&sz=w${w}`;
 const perfilId=()=>(PERF[PERF_SEL]&&PERF[PERF_SEL].id)||"p0";
 const perfilNom=()=>(PERF[PERF_SEL]&&PERF[PERF_SEL].nombre)||"";
 const esFav=id=>!!(FAVS[perfilId()]||{})[id];
+let OCULTAS=lsGet("mx_ocultas")||{};
+const visibles=c=>c.fotos.filter(f=>!OCULTAS[f.id]);
+const ocultasDe=c=>c.fotos.filter(f=>OCULTAS[f.id]);
+function ocultar(id){
+  if(!EDIT) return;
+  const on=!OCULTAS[id];
+  if(on) OCULTAS[id]=true; else delete OCULTAS[id];
+  lsSet("mx_ocultas",OCULTAS);
+  if(DB) DB.collection("mx").doc("ocultas").set({[id]:on?true:firebase.firestore.FieldValue.delete()},{merge:true}).catch(e=>{console.log(e); estado("No se pudo guardar en la nube (manda captura)");});
+  if($("#galVer")){
+    GAL_LISTA=GAL_LISTA.filter(f=>f.id!==id);
+    if(!GAL_LISTA.length) cerrarFoto(); else { GAL_I%=GAL_LISTA.length; G_Z=1; G_X=G_Y=0; pintarFoto(); }
+  }
+  pintarGal(); pintarFavs();
+}
 
 async function driveHijos(id){
   let out=[], tk="";
@@ -590,10 +606,10 @@ async function cargarBoda(){
 function abrirBoda(){ GAL_VISTA="inicio"; document.body.style.overflow="hidden"; pintarGal(); cargarBoda(); }
 function cerrarGal(){ pararMusica(); GAL_VISTA=null; const g=$("#gal"); if(g) g.remove(); document.body.style.overflow=""; }
 function atrasGal(){ pararMusica(); if(GAL_VISTA==="inicio") cerrarGal(); else { GAL_VISTA="inicio"; pintarGal(); $("#gal").scrollTop=0; } }
-function verCarpeta(i){ ponerMusica(i==="fav"?"Favoritos":GAL[i].key); GAL_VISTA=i; pintarGal(); $("#gal").scrollTop=0; }
-const favsDe=c=>c.fotos.filter(f=>esFav(f.id));
+function verCarpeta(i){ if(i==="ocultas") pararMusica(); else ponerMusica(i==="fav"?"Favoritos":GAL[i].key); GAL_VISTA=i; pintarGal(); $("#gal").scrollTop=0; }
+const favsDe=c=>visibles(c).filter(f=>esFav(f.id));
 function celdas(lista,desde){
-  return `<div class="ggrid">${lista.map((f,i)=>`<div class="gc" onclick="verFoto(${desde+i})"><img loading="lazy" referrerpolicy="no-referrer" src="${gThumb(f.id,400)}" alt="">${f.v?'<span class="gplay">▶</span>':''}<button class="gh${esFav(f.id)?" on":""}" data-id="${f.id}" onclick="event.stopPropagation();favorito('${f.id}')" aria-label="Favorito">♥</button></div>`).join("")}</div>`;
+  return `<div class="ggrid">${lista.map((f,i)=>`<div class="gc" onclick="verFoto(${desde+i})"><img loading="lazy" referrerpolicy="no-referrer" src="${gThumb(f.id,400)}" alt="">${f.v?'<span class="gplay">▶</span>':''}<button class="gh${esFav(f.id)?" on":""}" data-id="${f.id}" onclick="event.stopPropagation();favorito('${f.id}')" aria-label="Favorito">♥</button>${EDIT?`<button onclick="event.stopPropagation();ocultar('${f.id}')" style="position:absolute;top:4px;left:4px;background:rgba(0,0,0,.7);color:#fff;border:0;border-radius:6px;padding:5px 7px;font-size:12px">${OCULTAS[f.id]?"👁 Mostrar":"🙈 Ocultar"}</button>`:""}</div>`).join("")}</div>`;
 }
 function pintarGal(msg){
   if(GAL_VISTA===null) return;
@@ -604,13 +620,16 @@ function pintarGal(msg){
   else if(GAL_VISTA==="inicio"){
     const n=GAL.reduce((s,c)=>s+favsDe(c).length,0);
     const card=(i,nom,f,cant)=>`<div class="galb" onclick="verCarpeta(${i})"><div class="gimg">${f?`<img referrerpolicy="no-referrer" src="${gThumb(f.id,500)}" alt="">`:'<span>♥</span>'}</div><b>${esc(nom)}</b><small>${cant} fotos</small></div>`;
-    cuerpo='<div class="galbs">'+card("'fav'","Favoritos"+(perfilNom()?" de "+perfilNom():""),GAL.flatMap(favsDe)[0],n)+GAL.map((c,i)=>card(i,c.nom,c.fotos[0],c.fotos.length)).join("")+'</div>';
+    cuerpo='<div class="galbs">'+card("'fav'","Favoritos"+(perfilNom()?" de "+perfilNom():""),GAL.flatMap(favsDe)[0],n)+GAL.map((c,i)=>visibles(c).length?card(i,c.nom,visibles(c)[0],visibles(c).length):"").join("")+(EDIT&&GAL.flatMap(ocultasDe).length?card("'ocultas'","🙈 Ocultas",GAL.flatMap(ocultasDe)[0],GAL.flatMap(ocultasDe).length):"")+'</div>';
     GAL_LISTA=[];
   } else if(GAL_VISTA==="fav"){
     tit="Favoritos"; GAL_LISTA=[];
     GAL.forEach(c=>{ const l=favsDe(c); if(l.length){ cuerpo+=`<h3>${esc(c.nom)}</h3>`+celdas(l,GAL_LISTA.length); GAL_LISTA.push(...l); } });
     if(!cuerpo) cuerpo='<p class="gmsg">Toca el ♥ de una foto y aparecerá aquí.</p>';
-  } else { const c=GAL[GAL_VISTA]; tit=c.nom; GAL_LISTA=c.fotos; cuerpo=celdas(c.fotos,0); }
+  } else if(GAL_VISTA==="ocultas"){
+    tit="Ocultas"; GAL_LISTA=EDIT?GAL.flatMap(ocultasDe):[];
+    cuerpo=GAL_LISTA.length?celdas(GAL_LISTA,0):'<p class="gmsg">No hay fotos ocultas.</p>';
+  } else { const c=GAL[GAL_VISTA]; tit=c.nom; GAL_LISTA=visibles(c); cuerpo=celdas(GAL_LISTA,0); }
   const y=g.scrollTop;
   g.innerHTML=`<div class="gtop"><button onclick="atrasGal()" aria-label="Volver">‹</button><h2>${esc(tit)}</h2></div>${cuerpo}`;
   g.scrollTop=y;
@@ -661,17 +680,17 @@ function pintarFoto(){
   if(f.v) MUS.pause(); else if(SONANDO&&MUS.paused&&MUS.src) MUS.play().catch(()=>{});
   v.innerHTML=(f.v?`<iframe src="https://drive.google.com/file/d/${f.id}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe>`:`<img referrerpolicy="no-referrer" src="${gThumb(f.id,1920)}" alt="">`)
    +`<button class="gx" onclick="cerrarFoto()">✕</button><button class="gprev" onclick="moverFoto(-1)">‹</button><button class="gnext" onclick="moverFoto(1)">›</button>
-   <div class="gbar"><span>${GAL_I+1} / ${GAL_LISTA.length}</span><button class="gh${esFav(f.id)?" on":""}" data-id="${f.id}" onclick="favorito('${f.id}')">♥</button><a href="https://drive.google.com/uc?export=download&id=${f.id}" target="_blank" rel="noopener">⬇</a>${f.v?"":'<button class="gh" onclick="zoomBtn()" aria-label="Zoom">🔍</button>'}</div>`;
+   <div class="gbar"><span>${GAL_I+1} / ${GAL_LISTA.length}</span><button class="gh${esFav(f.id)?" on":""}" data-id="${f.id}" onclick="favorito('${f.id}')">♥</button><a href="https://drive.google.com/uc?export=download&id=${f.id}" target="_blank" rel="noopener">⬇</a>${f.v?"":'<button class="gh" onclick="zoomBtn()" aria-label="Zoom">🔍</button>'}${EDIT?`<button class="gh" onclick="ocultar('${f.id}')" style="font-size:13px">${OCULTAS[f.id]?"👁 Mostrar":"🙈 Ocultar"}</button>`:""}</div>`;
   aplicarVista();
 }
 function moverFoto(d){ G_Z=1; G_X=G_Y=0; GAL_I=(GAL_I+d+GAL_LISTA.length)%GAL_LISTA.length; pintarFoto(); }
-function cerrarFoto(){ try{ screen.orientation.unlock(); if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); }catch(e){} if(SONANDO&&MUS.src) MUS.play().catch(()=>{}); G_ROT=false; G_Z=1; G_X=G_Y=0; const v=$("#galVer"); if(v) v.remove(); if(GAL_VISTA==="fav") pintarGal(); }
+function cerrarFoto(){ try{ screen.orientation.unlock(); if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); }catch(e){} if(SONANDO&&MUS.src) MUS.play().catch(()=>{}); G_ROT=false; G_Z=1; G_X=G_Y=0; const v=$("#galVer"); if(v) v.remove(); if(GAL_VISTA!==null) pintarGal(); }
 document.addEventListener("keydown",e=>{
   if($("#galVer")){ if(e.key==="ArrowRight") moverFoto(1); else if(e.key==="ArrowLeft") moverFoto(-1); else if(e.key==="Escape") cerrarFoto(); }
 });
 
 /* ===== CANCIONES DEL ÁLBUM ===== */
-let CANC={}, SONANDO=null;
+let CANC={}, SONANDO=null, COLA=[], COLA_I=0;
 const MUS=new Audio(); MUS.loop=true;
 const MUS_URL={};
 function pararMusica(){ const m=document.getElementById("estadoMus"); if(m) m.remove(); SONANDO=null; MUS.pause(); }
@@ -683,19 +702,27 @@ async function urlCancion(c){
 }
 async function ponerMusica(carpeta){
   pararMusica();
-  const c=CANC[carpeta]; if(!c||!DB) return;
-  SONANDO=carpeta;
-  try{ if(!MUS_URL[c.id]) estado("🎵 Cargando canción…"); const u=await urlCancion(c); estado(); if(SONANDO!==carpeta) return; if(MUS.src!==u) MUS.src=u; MUS.currentTime=0; await MUS.play(); }
+  const lista=[CANC[carpeta],CANC[carpeta+"+2"]].filter(Boolean); if(!lista.length||!DB) return;
+  SONANDO=carpeta; COLA=lista; COLA_I=0;
+  await sonarCola();
+}
+async function sonarCola(){
+  const carpeta=SONANDO, c=COLA[COLA_I];
+  MUS.loop=COLA.length===1;
+  try{ if(!MUS_URL[c.id]) estado("🎵 Cargando canción…"); const u=await urlCancion(c); estado(); if(SONANDO!==carpeta) return; if(MUS.src!==u) MUS.src=u; MUS.currentTime=0; await MUS.play();
+    if(COLA.length>1) urlCancion(COLA[(COLA_I+1)%COLA.length]).catch(e=>console.log(e)); }
   catch(e){ console.log(e); estado("La canción no sonó: "+(e.name||e.message)+" (manda captura)"); }
 }
+MUS.addEventListener("ended",()=>{ if(SONANDO&&COLA.length>1){ COLA_I=(COLA_I+1)%COLA.length; sonarCola(); } });
 document.addEventListener("visibilitychange",()=>{ if(document.hidden) MUS.pause(); else if(SONANDO) MUS.play().catch(()=>{}); });
 function estado(t){ let e=$("#estadoMus"); if(!t){ if(e) e.remove(); return; }
   if(!e){ e=document.createElement("div"); e.id="estadoMus"; e.style.cssText="position:fixed;left:12px;right:12px;bottom:80px;z-index:100000;background:#2b2b2b;border:1px solid #e50914;border-radius:10px;padding:12px;text-align:center;font-size:14px"; e.onclick=()=>e.remove(); document.body.appendChild(e); }
   e.textContent=t; }
-const carpetasCancion=()=>[...(GAL?GAL.map(c=>c.key).filter(Boolean):BODA_ORDEN),"Favoritos"];
+const carpetasCancion=()=>[...(GAL?GAL.map(c=>c.key).filter(Boolean):BODA_ORDEN),"Favoritos"].flatMap(k=>/^baile/i.test(k)?[k,k+"+2"]:[k]);
+function nombreCancion(k){ const b=k.replace("+2",""), n=BODA_NOM[b]||b; return /^baile/i.test(b)?n+(k.endsWith("+2")?" · 2ª canción (movida)":" · 1ª canción (lenta)"):n; }
 function listaCanciones(){
   if(!GAL) cargarBoda().then(()=>{ if(GAL&&editorVista==="home") editorHome(); });
-  return `<h3>Canciones del álbum</h3>`+carpetasCancion().map((k,i)=>`<div style="border-bottom:1px solid #333;padding:10px 0"><b>${esc(BODA_NOM[k]||k)}</b><div style="color:#999;font-size:13px;margin:4px 0">${CANC[k]?"🎵 "+esc(CANC[k].nombre):"Sin canción"}</div>
+  return `<h3>Canciones del álbum</h3>`+carpetasCancion().map((k,i)=>`<div style="border-bottom:1px solid #333;padding:10px 0"><b>${esc(nombreCancion(k))}</b><div style="color:#999;font-size:13px;margin:4px 0">${CANC[k]?"🎵 "+esc(CANC[k].nombre):"Sin canción"}</div>
     <label class="btn info" style="display:inline-block;cursor:pointer">${CANC[k]?"Cambiar":"Poner"} canción<input type="file" accept="audio/*" style="display:none" onchange="subirCancion(${i},this.files[0])"></label>
     ${CANC[k]?`<button class="btn info" onclick="quitarCancion(${i})">Quitar</button>`:""}</div>`).join("");
 }
@@ -937,6 +964,7 @@ async function iniciarFirebase(){
     DB.collection("mx").doc("prox").onSnapshot(d=>{ if(d.exists&&d.data().img){ PROX=d.data().img; lsSet("mx_prox",PROX); pintarProx(); } },e=>console.log(e));
     DB.collection("mx").doc("canciones").onSnapshot(d=>{ CANC=d.exists?d.data():{}; },e=>console.log(e));
     SECC.forEach(([k])=>DB.collection("mx").doc("portadas_"+k).onSnapshot(d=>{ if(d.exists){ PORT[k]=d.data(); lsSet("mx_port",PORT); pintarSlides(); } },e=>console.log(e)));
+    DB.collection("mx").doc("ocultas").onSnapshot(d=>{ OCULTAS=d.exists?d.data():{}; lsSet("mx_ocultas",OCULTAS); pintarFavs(); if(!$("#galVer")) pintarGal(); },e=>console.log(e));
     DB.collection("mx_caps").onSnapshot(q=>{ REM.caps=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.orden||0)-(b.orden||0)); aplicarRemoto(); },e=>console.log(e));
   }catch(e){ console.log("Firebase",e); }
 }
