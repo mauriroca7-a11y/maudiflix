@@ -678,17 +678,26 @@ function gestos(v){
 function pintarFoto(){
   const f=GAL_LISTA[GAL_I], v=$("#galVer"); if(!f||!v) return;
   if(f.v) MUS.pause(); else if(SONANDO&&MUS.paused&&MUS.src) MUS.play().catch(()=>{});
-  v.innerHTML=(f.v?`<iframe src="https://drive.google.com/file/d/${f.id}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe>`:`<img referrerpolicy="no-referrer" src="${gThumb(f.id,1920)}" alt="">`)
+  v.innerHTML=(f.v?`<iframe src="https://drive.google.com/file/d/${f.id}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe>`:`<img referrerpolicy="no-referrer" data-f="${f.id}" src="${mejorUrl(f)}" alt="">`)
    +`<button class="gx" onclick="cerrarFoto()">✕</button><button class="gprev" onclick="moverFoto(-1)">‹</button><button class="gnext" onclick="moverFoto(1)">›</button>
    <div class="gbar" style="gap:10px"><span>${GAL_I+1} / ${GAL_LISTA.length}</span><button class="gh" id="bPlay" onclick="alternarPlay()" aria-label="${PLAY?"Pausar":"Reproducir"}">${PLAY?"⏸":"▶"}</button><button class="gh${esFav(f.id)?" on":""}" data-id="${f.id}" onclick="favorito('${f.id}')">♥</button><a href="https://drive.google.com/uc?export=download&id=${f.id}" target="_blank" rel="noopener">⬇</a>${f.v?"":'<button class="gh" onclick="zoomBtn()" aria-label="Zoom">🔍</button>'}${EDIT?`<button class="gh" onclick="ocultar('${f.id}')" style="font-size:13px">${OCULTAS[f.id]?"👁 Mostrar":"🙈 Ocultar"}</button>`:""}</div>`;
   aplicarVista();
+  if(!f.v) mejorar(f);
+  precargar();
 }
 /* pasar página + reproducción automática */
 let PLAY=false, PLAY_T=0, GIRANDO=false, DESPIERTA=null;
-const fotoUrl=f=>gThumb(f.id,1920);
+const fotoUrl=f=>gThumb(f.id,1280);
+const PRE={}, LISTAS=new Set();
+const mejorUrl=f=>LISTAS.has(f.id)?fotoUrl(f):gThumb(f.id,400);
 function cargar(f){
   if(!f||f.v) return Promise.resolve();
-  return new Promise(ok=>{ const im=new Image(); im.referrerPolicy="no-referrer"; im.onload=im.onerror=ok; im.src=fotoUrl(f); setTimeout(ok,5000); });
+  return PRE[f.id]||(PRE[f.id]=new Promise(ok=>{ const im=new Image(); im.referrerPolicy="no-referrer";
+    im.onload=()=>{ LISTAS.add(f.id); PRE[f.id].img=im; ok(); }; im.onerror=()=>{ delete PRE[f.id]; ok(); }; im.src=fotoUrl(f); }));
+}
+function precargar(){ const n=GAL_LISTA.length; [0,1,2,-1,3].forEach(k=>cargar(GAL_LISTA[((GAL_I+k)%n+n)%n])); }
+function mejorar(f){   // cambia la miniatura por la foto nítida apenas llega
+  cargar(f).then(()=>{ if(!LISTAS.has(f.id)) return; document.querySelectorAll(`#galVer img[data-f="${f.id}"]`).forEach(i=>{ i.src=fotoUrl(f); }); });
 }
 function hoja(src){
   const h=document.createElement("div"); h.className="hoja";
@@ -700,20 +709,19 @@ async function irFoto(i,d){
   const v=$("#galVer"); if(!v||GIRANDO||GAL_LISTA.length<2) return;
   GIRANDO=true; clearTimeout(PLAY_T);
   const antes=GAL_LISTA[GAL_I], nueva=GAL_LISTA[i];
-  await cargar(nueva);
+  await Promise.race([cargar(nueva),new Promise(ok=>setTimeout(ok,120))]);
   if($("#galVer")!==v){ GIRANDO=false; return; }
-  const viejaSrc=antes.v?null:fotoUrl(antes);
+  const viejaSrc=antes.v?null:mejorUrl(antes);
   G_Z=1; G_X=G_Y=0; GAL_I=i; pintarFoto();
-  const o={duration:750,easing:"cubic-bezier(.45,.05,.35,1)",fill:"forwards"};
+  const o={duration:550,easing:"cubic-bezier(.45,.05,.35,1)",fill:"forwards"};
   const quieta="perspective(1400px) rotateY(0deg)", doblada="perspective(1400px) rotateY(-100deg)";
   const capas=[]; let anim;
   if(d>0){ const h=hoja(viejaSrc); v.appendChild(h); capas.push(h);
     anim=h.animate([{transform:quieta,filter:"brightness(1)",boxShadow:"0 0 0 #000"},{transform:doblada,filter:"brightness(.45)",boxShadow:"30px 0 50px #000"}],o); }
-  else { const abajo=hoja(viejaSrc), h=hoja(nueva.v?null:fotoUrl(nueva)); v.append(abajo,h); capas.push(abajo,h);
+  else { const abajo=hoja(viejaSrc), h=hoja(nueva.v?null:mejorUrl(nueva)); v.append(abajo,h); capas.push(abajo,h);
     anim=h.animate([{transform:doblada,filter:"brightness(.45)",boxShadow:"30px 0 50px #000"},{transform:quieta,filter:"brightness(1)",boxShadow:"0 0 0 #000"}],o); }
   try{ await anim.finished; }catch(e){}
   capas.forEach(c=>c.remove()); GIRANDO=false;
-  cargar(GAL_LISTA[(GAL_I+1)%GAL_LISTA.length]);
   programar();
 }
 function moverFoto(d){ irFoto((GAL_I+d+GAL_LISTA.length)%GAL_LISTA.length,d); }
