@@ -244,7 +244,7 @@ footer{text-align:center;color:#666;font-size:12px;padding:30px 20px 50px}
   <nav id="nav">
     <div style="display:flex;align-items:center;gap:14px">
       <span class="logo-l">M</span>
-      <div class="links"><span id="navSeries" class="on" onclick="vista('series')">Series</span><span id="navPelis" onclick="vista('pelis')">Películas</span><span id="navLista">Mi lista</span><span id="navInstalar" class="inst" onclick="instalarApp()">⬇ Instalar</span></div>
+      <div class="links"><span id="navSeries" class="on" onclick="vista('series')">Series</span><span id="navPelis" onclick="vista('pelis')">Películas</span><span id="navLista" onclick="vista('lista')">Mi lista</span><span id="navInstalar" class="inst" onclick="instalarApp()">⬇ Instalar</span></div>
     </div>
     <div class="mini-av" id="miniAv">😍</div>
   </nav>
@@ -266,6 +266,13 @@ footer{text-align:center;color:#666;font-size:12px;padding:30px 20px 50px}
     <section class="row"><h2>Próximamente</h2><div class="scroll"><div class="prox" onclick="abrirProx()"><img class="proxImg" alt="Cuarto Integrante"><small>Próximamente</small></div></div></section>
   </section>
 
+  <section id="viewLista" class="hidden" style="padding-top:calc(70px + env(safe-area-inset-top));min-height:100vh">
+    <section class="row"><h2>Álbum de la boda</h2><div class="bodaCard" onclick="abrirBoda()"><b>Nuestra boda en fotos ♥</b><small>Abre el álbum y marca tus favoritas</small></div></section>
+    <section class="row"><h2 id="favTit">Fotos favoritas</h2><div class="scroll" id="favRow"></div></section>
+    <section class="row"><h2>Top 10: razones por las que te amo</h2><div class="scroll" id="topRow"></div></section>
+    <section class="row"><h2>Momentos favoritos</h2><div class="scroll" id="momRow"></div></section>
+  </section>
+
   <header class="hero" id="hero">
     <div class="hero-bg ph" id="heroBg"></div>
     <div class="nseries"><span class="logo-l">M</span> SERIE</div>
@@ -280,11 +287,11 @@ footer{text-align:center;color:#666;font-size:12px;padding:30px 20px 50px}
 
   <section class="row hidden" id="rowSeries"><h2>Todas las series</h2><div class="scroll" id="seriesRow"></div></section>
   <section class="row" id="rowCont"><h2>Continúa viendo</h2><div class="scroll" id="contRow"></div></section>
-  <section class="row"><h2>Álbum de la boda</h2><div class="bodaCard" onclick="abrirBoda()"><b>Nuestra boda en fotos ♥</b><small>Abre el álbum y marca tus favoritas</small></div></section>
+  
   <section class="row"><h2>Capítulos</h2><div class="scroll" id="capsRow"></div></section>
-  <section class="row"><h2>Próximamente</h2><div class="scroll"><div class="prox" onclick="abrirProx()"><img class="proxImg" alt="Cuarto Integrante"><small>Próximamente</small></div></div></section>
-  <section class="row"><h2>Top 10: razones por las que te amo</h2><div class="scroll" id="topRow"></div></section>
-  <section class="row"><h2>Momentos favoritos</h2><div class="scroll" id="momRow"></div></section>
+  
+  
+  
 
   <footer>MAUDIFLIX · Una serie original de <span id="footAutor"></span><br>Temporada 1 · Continuará…</footer>
 </div>
@@ -382,8 +389,17 @@ function pantallaPerfil(){
   d.innerHTML=`<span class="logo-l" style="font-size:64px">M</span><h2 style="font-size:30px">Próximamente</h2><p style="color:#bbb">Aquí irán las cosas de ${esc(p.nombre||"este perfil")}.</p><button class="btn info" onclick="irPerfil(0)">Ir al perfil de ${esc(o.nombre||"inicio")}</button>`;
   document.body.style.overflow="hidden";
 }
+function pintarFavs(){
+  const p=PERF[0]||{}, m=FAVS[p.id||"p0"]||{};
+  let ids=Object.keys(m);
+  if(GAL){ const orden=GAL.flatMap(c=>c.fotos.map(f=>f.id)); ids=orden.filter(id=>m[id]); }
+  $("#favTit").textContent="Fotos favoritas"+(p.nombre?" de "+p.nombre:"");
+  $("#favRow").innerHTML=ids.length?ids.map(id=>`<div class="card tall" onclick="abrirFavs()"><div class="thumb"><img loading="lazy" referrerpolicy="no-referrer" src="${gThumb(id,400)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block"></div></div>`).join(""):'<p style="color:#999;font-size:14px">Marca con ♥ las fotos del álbum y aparecerán aquí.</p>';
+}
+function abrirFavs(){ abrirBoda(); verCarpeta("fav"); }
 function pintar(){
   pantallaPerfil();
+  pintarFavs();
   $("#footAutor").textContent = CONFIG.autor;
   // Hero
   $("#heroTitulo").textContent = CONFIG.titulo;
@@ -448,10 +464,11 @@ async function posterFull(p){
   try{ const d=await DB.collection("mx_media").doc(k).get(); const v=d.data().data; MC.set(k,v); return v; }catch(e){ return thumbOf(p); }
 }
 function vista(v){
-  const p=v==="pelis";
-  document.querySelectorAll("#hero,#app > section.row,#app > footer").forEach(e=>e.classList.toggle("hidden",p));
+  const p=v==="pelis", l=v==="lista";
+  document.querySelectorAll("#hero,#app > section.row,#app > footer").forEach(e=>e.classList.toggle("hidden",p||l));
+  $("#viewLista").classList.toggle("hidden",!l); $("#navLista").classList.toggle("on",l);
   $("#viewPelis").classList.toggle("hidden",!p);
-  $("#navSeries").classList.toggle("on",!p); $("#navPelis").classList.toggle("on",p);
+  $("#navSeries").classList.toggle("on",!p&&!l); $("#navPelis").classList.toggle("on",p);
   if(p) pintarPelis(); else pintar();
   scrollTo(0,0);
 }
@@ -594,6 +611,7 @@ function pintarGal(msg){
   g.scrollTop=y;
 }
 function favorito(id){
+  setTimeout(pintarFavs,0);
   const p=perfilId(), m=FAVS[p]||(FAVS[p]={}), on=!m[id];
   if(on) m[id]=true; else delete m[id];
   lsSet("mx_favs",FAVS);
@@ -857,7 +875,7 @@ async function iniciarFirebase(){
     DB.collection("mx").doc("perfiles").onSnapshot(d=>{ REM.perf=d.exists?d.data():null; aplicarRemoto(); },e=>console.log(e));
     DB.collection("mx").doc("pelis").onSnapshot(d=>{ REM.pelis=d.exists?d.data():null; aplicarRemoto(); },e=>console.log(e));
     DB.collection("mx_series").onSnapshot(q=>{ REM.series=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.orden||0)-(b.orden||0)); aplicarRemoto(); },e=>console.log(e));
-    DB.collection("mx").doc("favoritos").onSnapshot(d=>{ if(d.exists){ FAVS=d.data(); lsSet("mx_favs",FAVS); if(GAL&&!$("#galVer")) pintarGal(); } },e=>console.log(e));
+    DB.collection("mx").doc("favoritos").onSnapshot(d=>{ if(d.exists){ FAVS=d.data(); lsSet("mx_favs",FAVS); pintarFavs(); if(GAL&&!$("#galVer")) pintarGal(); } },e=>console.log(e));
     DB.collection("mx").doc("prox").onSnapshot(d=>{ if(d.exists&&d.data().img){ PROX=d.data().img; lsSet("mx_prox",PROX); pintarProx(); } },e=>console.log(e));
     DB.collection("mx").doc("canciones").onSnapshot(d=>{ CANC=d.exists?d.data():{}; },e=>console.log(e));
     DB.collection("mx_caps").onSnapshot(q=>{ REM.caps=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.orden||0)-(b.orden||0)); aplicarRemoto(); },e=>console.log(e));
@@ -1281,6 +1299,7 @@ document.addEventListener('click',e=>{ const m=document.getElementById('profMenu
     if(q('#overlay .sheet')){ cerrarSheet(); return true; }
     const vp=q('#viewPelis');
     if(vp && !vp.classList.contains('hidden')){ vista('series'); return true; }
+    if(!q('#viewLista').classList.contains('hidden')){ vista('series'); return true; }
     if(SERIE_SEL!=="main"){ seleccionarSerie("main"); return true; }
     return false;
   }
