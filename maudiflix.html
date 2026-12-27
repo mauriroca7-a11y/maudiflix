@@ -603,7 +603,7 @@ async function cargarBoda(){
   }catch(e){ console.log(e); GAL_CARGA=false; pintarGal("No se pudieron cargar las fotos. Revisa el internet y vuelve a intentar.<br><small>"+esc(e.message)+"</small>"); return; }
   GAL_CARGA=false; pintarGal();
 }
-function abrirBoda(){ GAL_VISTA="inicio"; document.body.style.overflow="hidden"; pintarGal(); cargarBoda(); }
+function abrirBoda(){ setTimeout(adelantarCanciones,300); GAL_VISTA="inicio"; document.body.style.overflow="hidden"; pintarGal(); cargarBoda(); }
 function cerrarGal(){ pararMusica(); GAL_VISTA=null; const g=$("#gal"); if(g) g.remove(); document.body.style.overflow=""; }
 function atrasGal(){ pararMusica(); if(GAL_VISTA==="inicio") cerrarGal(); else { GAL_VISTA="inicio"; pintarGal(); $("#gal").scrollTop=0; } }
 function verCarpeta(i){ if(i==="ocultas") pararMusica(); else ponerMusica(i==="fav"?"Favoritos":GAL[i].key); GAL_VISTA=i; pintarGal(); $("#gal").scrollTop=0; }
@@ -750,12 +750,29 @@ document.addEventListener("keydown",e=>{
 let CANC={}, SONANDO=null, COLA=[], COLA_I=0;
 const MUS=new Audio(); MUS.loop=true;
 const MUS_URL={};
-function pararMusica(){ const m=document.getElementById("estadoMus"); if(m) m.remove(); SONANDO=null; MUS.pause(); }
-async function urlCancion(c){
-  if(MUS_URL[c.id]) return MUS_URL[c.id];
-  const partes=await Promise.all(Array.from({length:c.n},(_,i)=>DB.collection("mx_media").doc(c.id+"_"+i).get()));
-  const bytes=partes.map(d=>b64aBytes(d.data().data));
-  return MUS_URL[c.id]=URL.createObjectURL(new Blob(bytes,{type:c.tipo||"audio/mpeg"}));
+function pararMusica(){ const m=document.getElementById("estadoMus"); if(m) m.remove(); SONANDO=null; MUS.pause(); if(MUS.src){ MUS.removeAttribute("src"); MUS.load(); } }
+const MUS_P={};
+function urlCancion(c){
+  if(MUS_URL[c.id]) return Promise.resolve(MUS_URL[c.id]);
+  return MUS_P[c.id]||(MUS_P[c.id]=bajarCancion(c).catch(e=>{ delete MUS_P[c.id]; throw e; }));
+}
+async function bajarCancion(c){
+  let caja=null, blob=null; const clave="https://cancion.local/"+c.id;
+  try{ caja=await caches.open("mx-canciones"); const r=await caja.match(clave); if(r) blob=await r.blob(); }catch(e){ console.log(e); }
+  if(!blob){
+    const partes=await Promise.all(Array.from({length:c.n},(_,i)=>DB.collection("mx_media").doc(c.id+"_"+i).get()));
+    blob=new Blob(partes.map(d=>b64aBytes(d.data().data)),{type:c.tipo||"audio/mpeg"});
+    if(caja) caja.put(clave,new Response(blob)).catch(e=>console.log(e));
+  }
+  return MUS_URL[c.id]=URL.createObjectURL(blob);
+}
+let ADELANTANDO=false;
+async function adelantarCanciones(){   // una por una, mientras se mira el álbum
+  if(ADELANTANDO||!DB) return; ADELANTANDO=true;
+  const orden=[...BODA_ORDEN,"Favoritos"].flatMap(k=>[k,k+"+2"]);
+  const claves=Object.keys(CANC).sort((a,b)=>orden.indexOf(a)-orden.indexOf(b));
+  for(const k of claves){ if(CANC[k]) try{ await urlCancion(CANC[k]); }catch(e){ console.log(e); } }
+  ADELANTANDO=false;
 }
 async function ponerMusica(carpeta){
   pararMusica();
