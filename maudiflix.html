@@ -451,6 +451,8 @@ function pintar(){
 
   if(!window._sc){ window._sc=1; window.addEventListener("scroll",()=>$("#nav").classList.toggle("solid",scrollY>40)); }
   actualizarEdicion();
+  if(!$("#viewLista").classList.contains("hidden")||!$("#viewPelis").classList.contains("hidden"))
+    document.querySelectorAll("#hero,#app > section.row,#app > footer").forEach(e=>e.classList.add("hidden"));
 }
 
 /* ---------- Películas (videos largos de YouTube o Drive) ---------- */
