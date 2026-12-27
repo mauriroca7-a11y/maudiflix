@@ -194,6 +194,30 @@ label.up{text-align:center;justify-content:center;cursor:pointer;display:flex}
 .back{background:none;color:#ccc;font-size:15px;padding:6px 0}
 footer{text-align:center;color:#666;font-size:12px;padding:30px 20px 50px}
 .prox{width:170px;flex:none;cursor:pointer}.prox img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:6px;display:block}.prox b{display:block;font-size:13px;margin-top:6px}.prox small{color:#e50914;font-weight:700}
+#gal{position:fixed;inset:0;z-index:75;background:#141414;overflow-y:auto;padding-bottom:40px}
+.gtop{position:sticky;top:0;z-index:3;background:#141414;display:flex;align-items:center;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
+.gtop button{width:36px;height:36px;border-radius:50%;border:0;background:#2a2a2a;color:#fff;font-size:24px}
+.gtop h2{font-size:20px}
+.gmsg{padding:60px 24px;text-align:center;color:#aaa}
+#gal h3{padding:14px 14px 8px;font-size:16px}
+.ggrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:3px;padding:0 3px}
+.gc{position:relative;aspect-ratio:1;background:#2a0a10;cursor:pointer}
+.gc img,.gimg img{width:100%;height:100%;object-fit:cover;display:block}
+.gplay{position:absolute;left:8px;bottom:6px;text-shadow:0 0 6px #000}
+.gh{border:0;border-radius:50%;width:34px;height:34px;background:#0009;color:#fff8;font-size:18px}
+.gh.on{color:#e50914;background:#fff}
+.gc .gh{position:absolute;right:4px;bottom:4px}
+.galbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px 10px;padding:6px 14px}
+.galb{cursor:pointer}.gimg{aspect-ratio:4/3;border-radius:8px;overflow:hidden;background:linear-gradient(135deg,#b3122a,#2a0a10);display:flex;align-items:center;justify-content:center;font-size:40px}
+.galb b{display:block;font-size:14px;margin-top:6px}.galb small{color:#999}
+#galVer{position:fixed;inset:0;z-index:126;background:#000}
+#galVer img,#galVer iframe{width:100%;height:100%;object-fit:contain;border:0}
+#galVer .gx,#galVer .gprev,#galVer .gnext{position:absolute;border:0;background:#0008;color:#fff;border-radius:50%;width:42px;height:42px;font-size:24px}
+.gx{right:12px;top:calc(12px + env(safe-area-inset-top))}.gprev,.gnext{top:50%;margin-top:-21px}.gprev{left:8px}.gnext{right:8px}
+.gbar{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;justify-content:center;align-items:center;gap:20px;font-size:14px}
+.gbar a{color:#fff;text-decoration:none;background:#0009;padding:8px 14px;border-radius:20px}
+.bodaCard{margin:0 18px;border-radius:10px;padding:26px 20px;background:linear-gradient(135deg,#b3122a,#2a0a10);cursor:pointer;max-width:600px}
+.bodaCard b{display:block;font-size:20px}.bodaCard small{color:#ddd}
 </style>
 </head>
 <body>
@@ -253,6 +277,7 @@ footer{text-align:center;color:#666;font-size:12px;padding:30px 20px 50px}
 
   <section class="row hidden" id="rowSeries"><h2>Todas las series</h2><div class="scroll" id="seriesRow"></div></section>
   <section class="row" id="rowCont"><h2>Continúa viendo</h2><div class="scroll" id="contRow"></div></section>
+  <section class="row"><h2>Álbum de la boda</h2><div class="bodaCard" onclick="abrirBoda()"><b>Nuestra boda en fotos ♥</b><small>Abre el álbum y marca tus favoritas</small></div></section>
   <section class="row"><h2>Capítulos</h2><div class="scroll" id="capsRow"></div></section>
   <section class="row"><h2>Próximamente</h2><div class="scroll"><div class="prox" onclick="abrirProx()"><img class="proxImg" alt="Cuarto Integrante"><b>Cuarto Integrante</b><small>Próximamente</small></div></div></section>
   <section class="row"><h2>Top 10: razones por las que te amo</h2><div class="scroll" id="topRow"></div></section>
@@ -472,6 +497,102 @@ function abrirProx(){
   sheet(`<div style="height:56px"></div><div class="body"><img src="${PROX_IMG}" alt="Cuarto Integrante" style="width:100%;max-width:420px;display:block;margin:0 auto 16px;border-radius:8px"><h2>Cuarto Integrante</h2><p style="color:#e50914;font-weight:700">PRÓXIMAMENTE</p><p>Una historia real, llena de amor, para toda la familia. ¡Nuestra familia crece!</p></div>`);
 }
 
+/* ===== ÁLBUM DE LA BODA (Google Drive) ===== */
+const BODA_ID="1erXqQo-qGuNpQV7OM01ERoBb-ySHwEUQ";
+const BODA_ORDEN=["Novia alistandose","Decoracion","Entrada ceremonia","Recien casados","Novios","Familiares","Recepcion","Redes Sociales"];
+const BODA_NOM={"Novia alistandose":"Novia alistándose","Decoracion":"Decoración","Recien casados":"Recién casados","Recepcion":"Recepción","Entrada ceremonia":"Entrada a la ceremonia"};
+let GAL=null, GAL_VISTA=null, GAL_LISTA=[], GAL_I=0, FAVS=lsGet("mx_favs")||{}, GAL_CARGA=false;
+const gThumb=(id,w)=>`https://drive.google.com/thumbnail?id=${id}&sz=w${w}`;
+const perfilId=()=>(PERF[PERF_SEL]&&PERF[PERF_SEL].id)||"p0";
+const perfilNom=()=>(PERF[PERF_SEL]&&PERF[PERF_SEL].nombre)||"";
+const esFav=id=>!!(FAVS[perfilId()]||{})[id];
+
+async function driveHijos(id){
+  let out=[], tk="";
+  do{
+    const q=encodeURIComponent(`'${id}' in parents and trashed=false`);
+    const r=await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=nextPageToken,files(id,name,mimeType)&orderBy=name_natural&pageSize=1000&key=${FIREBASE_CONFIG.apiKey}${tk?"&pageToken="+tk:""}`);
+    const j=await r.json();
+    if(!r.ok) throw new Error(j.error&&j.error.message||r.status);
+    out=out.concat(j.files||[]); tk=j.nextPageToken||"";
+  }while(tk);
+  return out;
+}
+async function driveTodo(id){
+  const h=await driveHijos(id);
+  const media=h.filter(f=>/^(image|video)\//.test(f.mimeType)).map(f=>({id:f.id,v:f.mimeType.startsWith("video/")}));
+  const sub=await Promise.all(h.filter(f=>f.mimeType==="application/vnd.google-apps.folder").map(f=>driveTodo(f.id)));
+  return media.concat(...sub);
+}
+async function cargarBoda(){
+  if(GAL||GAL_CARGA) return; GAL_CARGA=true;
+  try{
+    const top=await driveHijos(BODA_ID);
+    const pos=n=>{const i=BODA_ORDEN.indexOf(n); return i<0?99:i;};
+    const carp=top.filter(f=>f.mimeType==="application/vnd.google-apps.folder").sort((a,b)=>pos(a.name)-pos(b.name));
+    const res=await Promise.all(carp.map(async c=>({nom:BODA_NOM[c.name]||c.name,fotos:await driveTodo(c.id)})));
+    const sueltas=top.filter(f=>/^(image|video)\//.test(f.mimeType)).map(f=>({id:f.id,v:f.mimeType.startsWith("video/")}));
+    if(sueltas.length) res.push({nom:"Más fotos",fotos:sueltas});
+    GAL=res.filter(c=>c.fotos.length);
+  }catch(e){ console.log(e); GAL_CARGA=false; pintarGal("No se pudieron cargar las fotos. Revisa el internet y vuelve a intentar.<br><small>"+esc(e.message)+"</small>"); return; }
+  GAL_CARGA=false; pintarGal();
+}
+function abrirBoda(){ GAL_VISTA="inicio"; document.body.style.overflow="hidden"; pintarGal(); cargarBoda(); }
+function cerrarGal(){ GAL_VISTA=null; const g=$("#gal"); if(g) g.remove(); document.body.style.overflow=""; }
+function atrasGal(){ if(GAL_VISTA==="inicio") cerrarGal(); else { GAL_VISTA="inicio"; pintarGal(); $("#gal").scrollTop=0; } }
+function verCarpeta(i){ GAL_VISTA=i; pintarGal(); $("#gal").scrollTop=0; }
+const favsDe=c=>c.fotos.filter(f=>esFav(f.id));
+function celdas(lista,desde){
+  return `<div class="ggrid">${lista.map((f,i)=>`<div class="gc" onclick="verFoto(${desde+i})"><img loading="lazy" referrerpolicy="no-referrer" src="${gThumb(f.id,400)}" alt="">${f.v?'<span class="gplay">▶</span>':''}<button class="gh${esFav(f.id)?" on":""}" data-id="${f.id}" onclick="event.stopPropagation();favorito('${f.id}')" aria-label="Favorito">♥</button></div>`).join("")}</div>`;
+}
+function pintarGal(msg){
+  if(GAL_VISTA===null) return;
+  let g=$("#gal"); if(!g){ g=document.createElement("div"); g.id="gal"; document.body.appendChild(g); }
+  let tit="Nuestra boda", cuerpo="";
+  if(msg) cuerpo=`<p class="gmsg">${msg}</p>`;
+  else if(!GAL) cuerpo='<p class="gmsg">Cargando fotos…</p>';
+  else if(GAL_VISTA==="inicio"){
+    const n=GAL.reduce((s,c)=>s+favsDe(c).length,0);
+    const card=(i,nom,f,cant)=>`<div class="galb" onclick="verCarpeta(${i})"><div class="gimg">${f?`<img referrerpolicy="no-referrer" src="${gThumb(f.id,500)}" alt="">`:'<span>♥</span>'}</div><b>${esc(nom)}</b><small>${cant} fotos</small></div>`;
+    cuerpo='<div class="galbs">'+card("'fav'","Favoritos"+(perfilNom()?" de "+perfilNom():""),GAL.flatMap(favsDe)[0],n)+GAL.map((c,i)=>card(i,c.nom,c.fotos[0],c.fotos.length)).join("")+'</div>';
+    GAL_LISTA=[];
+  } else if(GAL_VISTA==="fav"){
+    tit="Favoritos"; GAL_LISTA=[];
+    GAL.forEach(c=>{ const l=favsDe(c); if(l.length){ cuerpo+=`<h3>${esc(c.nom)}</h3>`+celdas(l,GAL_LISTA.length); GAL_LISTA.push(...l); } });
+    if(!cuerpo) cuerpo='<p class="gmsg">Toca el ♥ de una foto y aparecerá aquí.</p>';
+  } else { const c=GAL[GAL_VISTA]; tit=c.nom; GAL_LISTA=c.fotos; cuerpo=celdas(c.fotos,0); }
+  const y=g.scrollTop;
+  g.innerHTML=`<div class="gtop"><button onclick="atrasGal()" aria-label="Volver">‹</button><h2>${esc(tit)}</h2></div>${cuerpo}`;
+  g.scrollTop=y;
+}
+function favorito(id){
+  const p=perfilId(), m=FAVS[p]||(FAVS[p]={}), on=!m[id];
+  if(on) m[id]=true; else delete m[id];
+  lsSet("mx_favs",FAVS);
+  if(DB) DB.collection("mx").doc("favoritos").set({[p]:{[id]:on?true:firebase.firestore.FieldValue.delete()}},{merge:true}).catch(e=>console.log(e));
+  document.querySelectorAll(`.gh[data-id="${id}"]`).forEach(b=>b.classList.toggle("on",on));
+}
+function verFoto(i){
+  GAL_I=i; let v=$("#galVer");
+  if(!v){ v=document.createElement("div"); v.id="galVer"; document.body.appendChild(v);
+    let x0=null;
+    v.addEventListener("touchstart",e=>{x0=e.touches.length===1?e.touches[0].clientX:null;},{passive:true});
+    v.addEventListener("touchend",e=>{ if(x0===null) return; const d=e.changedTouches[0].clientX-x0; if(Math.abs(d)>50) moverFoto(d<0?1:-1); },{passive:true});
+  }
+  pintarFoto();
+}
+function pintarFoto(){
+  const f=GAL_LISTA[GAL_I], v=$("#galVer"); if(!f||!v) return;
+  v.innerHTML=(f.v?`<iframe src="https://drive.google.com/file/d/${f.id}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe>`:`<img referrerpolicy="no-referrer" src="${gThumb(f.id,1920)}" alt="">`)
+   +`<button class="gx" onclick="cerrarFoto()">✕</button><button class="gprev" onclick="moverFoto(-1)">‹</button><button class="gnext" onclick="moverFoto(1)">›</button>
+   <div class="gbar"><span>${GAL_I+1} / ${GAL_LISTA.length}</span><button class="gh${esFav(f.id)?" on":""}" data-id="${f.id}" onclick="favorito('${f.id}')">♥</button><a href="https://drive.google.com/uc?export=download&id=${f.id}" target="_blank" rel="noopener">⬇ Descargar</a></div>`;
+}
+function moverFoto(d){ GAL_I=(GAL_I+d+GAL_LISTA.length)%GAL_LISTA.length; pintarFoto(); }
+function cerrarFoto(){ const v=$("#galVer"); if(v) v.remove(); if(GAL_VISTA==="fav") pintarGal(); }
+document.addEventListener("keydown",e=>{
+  if($("#galVer")){ if(e.key==="ArrowRight") moverFoto(1); else if(e.key==="ArrowLeft") moverFoto(-1); else if(e.key==="Escape") cerrarFoto(); }
+});
+
 function listaEps(){
   return `<div class="eps"><h3>Capítulos</h3>${CAPITULOS.map((c,i)=>`
     <div class="ep" onclick="reproducir(${i},0)">
@@ -630,6 +751,7 @@ async function iniciarFirebase(){
     DB.collection("mx").doc("perfiles").onSnapshot(d=>{ REM.perf=d.exists?d.data():null; aplicarRemoto(); },e=>console.log(e));
     DB.collection("mx").doc("pelis").onSnapshot(d=>{ REM.pelis=d.exists?d.data():null; aplicarRemoto(); },e=>console.log(e));
     DB.collection("mx_series").onSnapshot(q=>{ REM.series=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.orden||0)-(b.orden||0)); aplicarRemoto(); },e=>console.log(e));
+    DB.collection("mx").doc("favoritos").onSnapshot(d=>{ if(d.exists){ FAVS=d.data(); lsSet("mx_favs",FAVS); if(GAL&&!$("#galVer")) pintarGal(); } },e=>console.log(e));
     DB.collection("mx_caps").onSnapshot(q=>{ REM.caps=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.orden||0)-(b.orden||0)); aplicarRemoto(); },e=>console.log(e));
   }catch(e){ console.log("Firebase",e); }
 }
@@ -1044,6 +1166,8 @@ document.addEventListener('click',e=>{ const m=document.getElementById('profMenu
     if(q('#profMenu')){ cerrarProfMenu(); return true; }
     if(q('#pelPlayer')){ cerrarPeli(); return true; }
     if(q('#player')){ cerrarPlayer(); return true; }
+    if(q('#galVer')){ cerrarFoto(); return true; }
+    if(q('#gal')){ atrasGal(); return true; }
     if(q('#overlay .sheet')){ cerrarSheet(); return true; }
     const vp=q('#viewPelis');
     if(vp && !vp.classList.contains('hidden')){ vista('series'); return true; }
