@@ -372,7 +372,18 @@ function entrar(i){
   pintar();
 }
 
+function irPerfil(i){ PERF_SEL=i; pintarPerfiles(); pintar(); scrollTo(0,0); }
+/* Solo el primer perfil (Disan) ve el contenido; los demás ven "Próximamente" */
+function pantallaPerfil(){
+  let d=$("#soloProx");
+  if(PERF_SEL===0){ if(d){ d.remove(); document.body.style.overflow=""; } return; }
+  if(!d){ d=document.createElement("div"); d.id="soloProx"; d.style.cssText="position:fixed;inset:0;z-index:60;background:#141414;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center"; $("#app").appendChild(d); }
+  const p=PERF[PERF_SEL]||{}, o=PERF[0]||{};
+  d.innerHTML=`<span class="logo-l" style="font-size:64px">M</span><h2 style="font-size:30px">Próximamente</h2><p style="color:#bbb">Aquí irán las cosas de ${esc(p.nombre||"este perfil")}.</p><button class="btn info" onclick="irPerfil(0)">Ir al perfil de ${esc(o.nombre||"inicio")}</button>`;
+  document.body.style.overflow="hidden";
+}
 function pintar(){
+  pantallaPerfil();
   $("#footAutor").textContent = CONFIG.autor;
   // Hero
   $("#heroTitulo").textContent = CONFIG.titulo;
@@ -516,8 +527,8 @@ async function cambiarProx(f){
 
 /* ===== ÁLBUM DE LA BODA (Google Drive) ===== */
 const BODA_ID="1erXqQo-qGuNpQV7OM01ERoBb-ySHwEUQ";
-const BODA_ORDEN=["Novia alistandose","Decoracion","Entrada ceremonia","Recien casados","Novios","Familiares","Recepcion","Redes Sociales"];
-const BODA_NOM={"Novia alistandose":"Novia alistándose","Decoracion":"Decoración","Recien casados":"Recién casados","Recepcion":"Recepción","Entrada ceremonia":"Entrada a la ceremonia"};
+const BODA_ORDEN=["Novia alistandose","Decoracion","Entrada ceremonia","Recien casados","Novios","Familiares","Entrada","Vals","Brindis","Baile","Especial mama","Especial papa y paco","Juegos","Fotos finales - familia","Fotos finales - esposos"];
+const BODA_NOM={"Novia alistandose":"Novia alistándose","Decoracion":"Decoración","Entrada ceremonia":"Entrada a la ceremonia","Recien casados":"Recién casados","Entrada":"Entrada a la recepción","Especial mama":"Especial mamá","Especial papa y paco":"Especial papá y Paco"};
 let GAL=null, GAL_VISTA=null, GAL_LISTA=[], GAL_I=0, FAVS=lsGet("mx_favs")||{}, GAL_CARGA=false;
 const gThumb=(id,w)=>`https://drive.google.com/thumbnail?id=${id}&sz=w${w}`;
 const perfilId=()=>(PERF[PERF_SEL]&&PERF[PERF_SEL].id)||"p0";
@@ -658,12 +669,14 @@ document.addEventListener("visibilitychange",()=>{ if(document.hidden) MUS.pause
 function estado(t){ let e=$("#estadoMus"); if(!t){ if(e) e.remove(); return; }
   if(!e){ e=document.createElement("div"); e.id="estadoMus"; e.style.cssText="position:fixed;left:12px;right:12px;bottom:80px;z-index:100000;background:#2b2b2b;border:1px solid #e50914;border-radius:10px;padding:12px;text-align:center;font-size:14px"; e.onclick=()=>e.remove(); document.body.appendChild(e); }
   e.textContent=t; }
+const carpetasCancion=()=>[...(GAL?GAL.map(c=>c.key).filter(Boolean):BODA_ORDEN),"Favoritos"];
 function listaCanciones(){
-  return `<h3>Canciones del álbum</h3>`+[...BODA_ORDEN,"Favoritos"].map((k,i)=>`<div style="border-bottom:1px solid #333;padding:10px 0"><b>${esc(BODA_NOM[k]||k)}</b><div style="color:#999;font-size:13px;margin:4px 0">${CANC[k]?"🎵 "+esc(CANC[k].nombre):"Sin canción"}</div>
+  if(!GAL) cargarBoda().then(()=>{ if(GAL&&editorVista==="home") editorHome(); });
+  return `<h3>Canciones del álbum</h3>`+carpetasCancion().map((k,i)=>`<div style="border-bottom:1px solid #333;padding:10px 0"><b>${esc(BODA_NOM[k]||k)}</b><div style="color:#999;font-size:13px;margin:4px 0">${CANC[k]?"🎵 "+esc(CANC[k].nombre):"Sin canción"}</div>
     <label class="btn info" style="display:inline-block;cursor:pointer">${CANC[k]?"Cambiar":"Poner"} canción<input type="file" accept="audio/*" style="display:none" onchange="subirCancion(${i},this.files[0])"></label>
     ${CANC[k]?`<button class="btn info" onclick="quitarCancion(${i})">Quitar</button>`:""}</div>`).join("");
 }
-const claveCancion=i=>[...BODA_ORDEN,"Favoritos"][i];
+const claveCancion=i=>carpetasCancion()[i];
 async function borrarPartes(c){ if(c) for(let i=0;i<c.n;i++) await DB.collection("mx_media").doc(c.id+"_"+i).delete(); }
 async function subirCancion(i,f){
   if(!f) return;
