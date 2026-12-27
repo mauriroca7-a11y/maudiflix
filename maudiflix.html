@@ -266,7 +266,8 @@ footer{text-align:center;color:#666;font-size:12px;padding:30px 20px 50px}
     <section class="row"><h2>Próximamente</h2><div class="scroll"><div class="prox" onclick="abrirProx()"><img class="proxImg" alt="Cuarto Integrante"><small>Próximamente</small></div></div></section>
   </section>
 
-  <section id="viewLista" class="hidden" style="padding-top:calc(70px + env(safe-area-inset-top));min-height:100vh">
+  <section id="viewLista" class="hidden" style="min-height:100vh">
+    <header class="hero"><div class="hero-bg ph" id="lHeroBg"></div><div class="nseries"><span class="logo-l">M</span> COLECCIÓN</div><h1>Mi lista</h1><p class="syn" id="lHeroS"></p></header>
     <section class="row"><h2>Álbum de la boda</h2><div class="bodaCard" onclick="abrirBoda()"><b>Nuestra boda en fotos ♥</b><small>Abre el álbum y marca tus favoritas</small></div></section>
     <section class="row"><h2 id="favTit">Fotos favoritas</h2><div class="scroll" id="favRow"></div></section>
     <section class="row"><h2>Top 10: razones por las que te amo</h2><div class="scroll" id="topRow"></div></section>
@@ -400,6 +401,7 @@ function abrirFavs(){ abrirBoda(); verCarpeta("fav"); }
 function pintar(){
   pantallaPerfil();
   pintarFavs();
+  setTimeout(pintarSlides,0);
   $("#footAutor").textContent = CONFIG.autor;
   // Hero
   $("#heroTitulo").textContent = CONFIG.titulo;
@@ -466,6 +468,7 @@ async function posterFull(p){
   try{ const d=await DB.collection("mx_media").doc(k).get(); const v=d.data().data; MC.set(k,v); return v; }catch(e){ return thumbOf(p); }
 }
 function vista(v){
+  setTimeout(pintarSlides,0);
   const p=v==="pelis", l=v==="lista";
   document.querySelectorAll("#hero,#app > section.row,#app > footer").forEach(e=>e.classList.toggle("hidden",p||l));
   $("#viewLista").classList.toggle("hidden",!l); $("#navLista").classList.toggle("on",l);
@@ -719,6 +722,59 @@ async function quitarCancion(i){
   catch(e){ console.log(e); aviso("No se pudo quitar"); }
 }
 
+/* ===== PORTADAS QUE CAMBIAN ===== */
+const SECC=[["series","Series","#heroBg"],["pelis","Películas","#pHeroBg"],["lista","Mi lista","#lHeroBg"]];
+const LISTA_DESC="Aquí encontrarás más detalles: las fotos de nuestra boda, tus favoritas y otras cosas más.";
+let PORT=lsGet("mx_port")||{}, PORT_I=0;
+function pintarSlides(){
+  SECC.forEach(([k,,sel])=>{
+    const bg=$(sel); if(!bg) return;
+    const imgs=(k==="series"&&SERIE_SEL!=="main")?[]:((PORT[k]&&PORT[k].imgs)||[]);
+    let d=bg.querySelector(".slide");
+    if(!imgs.length){ if(d) d.remove(); return; }
+    if(!d){ d=document.createElement("div"); d.className="slide"; d.style.cssText="position:absolute;inset:0;background-size:cover;background-position:center top;transition:background-image .8s"; bg.appendChild(d); }
+    d.style.backgroundImage=`url('${imgs[PORT_I%imgs.length]}')`;
+  });
+  const t=$("#lHeroS"); if(t) t.textContent=(PORT.lista&&PORT.lista.desc)||LISTA_DESC;
+  const l=$("#lHeroBg"); if(l&&CONFIG.portada){ l.classList.remove("ph"); l.style.backgroundImage=`url('${CONFIG.portada}')`; }
+}
+setInterval(()=>{ if(!document.hidden){ PORT_I++; pintarSlides(); } },4000);
+function listaPortadas(){
+  return `<h3>Portadas que cambian</h3><p style="color:#999;font-size:13px">Elige hasta 5 fotos a la vez. Cambian cada 4 segundos.</p>`+SECC.map(([k,nom])=>{
+    const imgs=(PORT[k]&&PORT[k].imgs)||[];
+    return `<div style="border-bottom:1px solid #333;padding:10px 0"><b>${nom}</b><div style="display:flex;gap:4px;margin:6px 0">${imgs.map(u=>`<img src="${u}" alt="" style="width:18%;aspect-ratio:2/3;object-fit:cover;border-radius:4px">`).join("")||'<span style="color:#999;font-size:13px">Sin fotos</span>'}</div>
+    <label class="btn info" style="display:inline-block;cursor:pointer">Elegir 5 fotos<input type="file" accept="image/*" multiple style="display:none" onchange="subirPortadas('${k}',this.files)"></label>
+    ${imgs.length?`<button class="btn info" onclick="quitarPortadas('${k}')">Quitar</button>`:""}</div>`;}).join("")
+    +`<label>Descripción de Mi lista</label><textarea id="l_desc" rows="3">${esc((PORT.lista&&PORT.lista.desc)||LISTA_DESC)}</textarea><button class="btn info" onclick="guardarDesc()">Guardar descripción</button>`;
+}
+async function achicar(f,max,q){
+  const img=await createImageBitmap(f), k=Math.min(1,max/Math.max(img.width,img.height));
+  const c=document.createElement("canvas"); c.width=Math.round(img.width*k); c.height=Math.round(img.height*k);
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+  return c.toDataURL("image/jpeg",q);
+}
+async function guardarPort(k,datos){
+  if(!DB) throw new Error("sin conexión");
+  await DB.collection("mx").doc("portadas_"+k).set(datos,{merge:true});
+  PORT[k]={...PORT[k],...datos}; lsSet("mx_port",PORT); pintarSlides();
+}
+async function subirPortadas(k,files){
+  const l=[...files].slice(0,5); if(!l.length) return;
+  try{
+    estado("Subiendo fotos… no cierres la app");
+    let imgs, max=1200, q=.8;
+    do{ imgs=await Promise.all(l.map(f=>achicar(f,max,q))); max*=.85; q-=.05; }while(imgs.join("").length>950000&&max>400);
+    await guardarPort(k,{imgs}); editorHome(); estado("✅ Portadas guardadas (toca para cerrar)");
+  }catch(e){ console.log(e); estado("No se pudo subir: "+(e.code||e.message)+" (manda captura)"); }
+}
+async function quitarPortadas(k){
+  if(!confirm("¿Quitar estas fotos?")) return;
+  try{ await guardarPort(k,{imgs:[]}); editorHome(); }catch(e){ estado("No se pudo quitar"); }
+}
+async function guardarDesc(){
+  try{ await guardarPort("lista",{desc:$("#l_desc").value.trim()}); estado("✅ Descripción guardada (toca para cerrar)"); }catch(e){ estado("No se pudo guardar"); }
+}
+
 function listaEps(){
   return `<div class="eps"><h3>Capítulos</h3>${CAPITULOS.map((c,i)=>`
     <div class="ep" onclick="reproducir(${i},0)">
@@ -880,6 +936,7 @@ async function iniciarFirebase(){
     DB.collection("mx").doc("favoritos").onSnapshot(d=>{ if(d.exists){ FAVS=d.data(); lsSet("mx_favs",FAVS); pintarFavs(); if(GAL&&!$("#galVer")) pintarGal(); } },e=>console.log(e));
     DB.collection("mx").doc("prox").onSnapshot(d=>{ if(d.exists&&d.data().img){ PROX=d.data().img; lsSet("mx_prox",PROX); pintarProx(); } },e=>console.log(e));
     DB.collection("mx").doc("canciones").onSnapshot(d=>{ CANC=d.exists?d.data():{}; },e=>console.log(e));
+    SECC.forEach(([k])=>DB.collection("mx").doc("portadas_"+k).onSnapshot(d=>{ if(d.exists){ PORT[k]=d.data(); lsSet("mx_port",PORT); pintarSlides(); } },e=>console.log(e)));
     DB.collection("mx_caps").onSnapshot(q=>{ REM.caps=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.orden||0)-(b.orden||0)); aplicarRemoto(); },e=>console.log(e));
   }catch(e){ console.log("Firebase",e); }
 }
@@ -1140,6 +1197,7 @@ async function editorHome(silent){
     ${PELIS.map((p,i)=>`<div class="edrow"><b>${esc(p.titulo)}</b>
       <button onclick="editorPeli(${i})">✎</button><button onclick="moverPeli(${i},-1)">↑</button><button onclick="moverPeli(${i},1)">↓</button><button onclick="borrarPeli(${i})">🗑</button></div>`).join("")}
     <button class="btn info" onclick="nuevaPeli()">+ Nueva película</button>
+    ${listaPortadas()}
     ${listaCanciones()}
     <h3>Próximamente</h3><label class="btn info" style="display:block;text-align:center;cursor:pointer">📷 Cambiar portada<input type="file" accept="image/*" style="display:none" onchange="cambiarProx(this.files[0])"></label>
     <button class="btn info" style="background:#333" onclick="salirEditor()">Salir del modo editor</button>`);
