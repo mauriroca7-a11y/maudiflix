@@ -1280,7 +1280,7 @@ async function moverCap(i,d){ await seguro(async()=>{ const a=CAPITULOS[i], b=CA
 async function borrarCap(i){ if(!confirm("¿Borrar este capítulo con todas sus fotos y videos?")) return; await seguro(async()=>{ const c=CAPITULOS[i]; for(const m of c.media) await borrarMedia(m); await DB.collection("mx_caps").doc(c.id).delete(); }); }
 async function guardarSerie(){ await seguro(async()=>{
   const f=$("#e_port").files[0]; let portada=CONFIG.portada;
-  if(f){ portada=reducir(await cargarImg(f),1000,.8); }
+  if(f){ const img=await cargarImg(f); let max=2200,q=.86; do{ portada=reducir(img,max,q); max*=.88; q=Math.max(.7,q-.03); }while(portada.length>880000&&max>900); }
   if(SERIE_SEL!=="main"){
     await DB.collection("mx_series").doc(SERIE_SEL).set({titulo:$("#e_titulo").value.trim()||CONFIG.titulo,sinopsis:$("#e_sin").value.trim(),mensajeFinal:$("#e_fin").value.trim(),portada},{merge:true});
     aviso("Guardado ✅"); return;
