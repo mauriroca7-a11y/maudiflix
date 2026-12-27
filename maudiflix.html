@@ -550,8 +550,8 @@ async function cambiarProx(f){
 
 /* ===== ÁLBUM DE LA BODA (Google Drive) ===== */
 const BODA_ID="1erXqQo-qGuNpQV7OM01ERoBb-ySHwEUQ";
-const BODA_ORDEN=["Novia alistandose","Decoracion","Entrada ceremonia","Recien casados","Novios","Familiares","Entrada","Vals","Brindis","Baile","Especial mama","Especial papa y paco","Juegos","Fotos finales - familia","Fotos finales - esposos"];
-const BODA_NOM={"Novia alistandose":"Novia alistándose","Decoracion":"Decoración","Entrada ceremonia":"Entrada a la ceremonia","Recien casados":"Recién casados","Entrada":"Entrada a la recepción","Especial mama":"Especial mamá","Especial papa y paco":"Especial papá y Paco"};
+const BODA_ORDEN=["Novia alistandose","Decoracion","Entrada ceremonia","Votos y anillos","El cordon","Las arenas","Lavado de pies","Recien casados","Novios","Familiares","Entrada","Vals","Brindis","Baile","Especial mama","Especial papa y paco","Juegos","Fotos finales - familia","Fotos finales - esposos"];
+const BODA_NOM={"El cordon":"El cordón","Novia alistandose":"Novia alistándose","Decoracion":"Decoración","Entrada ceremonia":"Entrada a la ceremonia","Recien casados":"Recién casados","Entrada":"Entrada a la recepción","Especial mama":"Especial mamá","Especial papa y paco":"Especial papá y Paco"};
 let GAL=null, GAL_VISTA=null, GAL_LISTA=[], GAL_I=0, FAVS=lsGet("mx_favs")||{}, GAL_CARGA=false;
 const gThumb=(id,w)=>`https://drive.google.com/thumbnail?id=${id}&sz=w${w}`;
 const perfilId=()=>(PERF[PERF_SEL]&&PERF[PERF_SEL].id)||"p0";
