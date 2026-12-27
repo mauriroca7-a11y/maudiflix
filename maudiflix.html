@@ -593,6 +593,7 @@ function verFoto(i){
   GAL_I=i; let v=$("#galVer");
   if(!v){ v=document.createElement("div"); v.id="galVer"; document.body.appendChild(v);
     gestos(v);
+    try{ Promise.resolve(v.requestFullscreen&&v.requestFullscreen()).then(()=>screen.orientation.lock("any")).catch(e=>console.log(e)); }catch(e){ console.log(e); }
   }
   pintarFoto();
 }
@@ -607,6 +608,7 @@ function girarFoto(){ G_ROT=!G_ROT; G_Z=1; G_X=G_Y=0; aplicarVista(); }
 function zoomA(z){ G_Z=Math.min(5,Math.max(1,z)); if(G_Z===1) G_X=G_Y=0; aplicarVista(); }
 function zoomBtn(){ zoomA(G_Z>=4?1:G_Z*2); }
 window.addEventListener("resize",aplicarVista);
+document.addEventListener("fullscreenchange",()=>{ if(!document.fullscreenElement&&$("#galVer")) cerrarFoto(); });
 function gestos(v){
   const P=new Map(); let d0=0, z0=1, x0=0, y0=0, multi=false, ultimo=0;
   const dist=()=>{const [a,b]=[...P.values()]; return Math.hypot(a.x-b.x,a.y-b.y);};
@@ -625,11 +627,11 @@ function pintarFoto(){
   if(f.v) MUS.pause(); else if(SONANDO&&MUS.paused&&MUS.src) MUS.play().catch(()=>{});
   v.innerHTML=(f.v?`<iframe src="https://drive.google.com/file/d/${f.id}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe>`:`<img referrerpolicy="no-referrer" src="${gThumb(f.id,1920)}" alt="">`)
    +`<button class="gx" onclick="cerrarFoto()">✕</button><button class="gprev" onclick="moverFoto(-1)">‹</button><button class="gnext" onclick="moverFoto(1)">›</button>
-   <div class="gbar"><span>${GAL_I+1} / ${GAL_LISTA.length}</span><button class="gh${esFav(f.id)?" on":""}" data-id="${f.id}" onclick="favorito('${f.id}')">♥</button><a href="https://drive.google.com/uc?export=download&id=${f.id}" target="_blank" rel="noopener">⬇</a><button class="gh" onclick="girarFoto()" aria-label="Ver horizontal">⟳</button>${f.v?"":'<button class="gh" onclick="zoomBtn()" aria-label="Zoom">🔍</button>'}</div>`;
+   <div class="gbar"><span>${GAL_I+1} / ${GAL_LISTA.length}</span><button class="gh${esFav(f.id)?" on":""}" data-id="${f.id}" onclick="favorito('${f.id}')">♥</button><a href="https://drive.google.com/uc?export=download&id=${f.id}" target="_blank" rel="noopener">⬇</a>${f.v?"":'<button class="gh" onclick="zoomBtn()" aria-label="Zoom">🔍</button>'}</div>`;
   aplicarVista();
 }
 function moverFoto(d){ G_Z=1; G_X=G_Y=0; GAL_I=(GAL_I+d+GAL_LISTA.length)%GAL_LISTA.length; pintarFoto(); }
-function cerrarFoto(){ if(SONANDO&&MUS.src) MUS.play().catch(()=>{}); G_ROT=false; G_Z=1; G_X=G_Y=0; const v=$("#galVer"); if(v) v.remove(); if(GAL_VISTA==="fav") pintarGal(); }
+function cerrarFoto(){ try{ screen.orientation.unlock(); if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); }catch(e){} if(SONANDO&&MUS.src) MUS.play().catch(()=>{}); G_ROT=false; G_Z=1; G_X=G_Y=0; const v=$("#galVer"); if(v) v.remove(); if(GAL_VISTA==="fav") pintarGal(); }
 document.addEventListener("keydown",e=>{
   if($("#galVer")){ if(e.key==="ArrowRight") moverFoto(1); else if(e.key==="ArrowLeft") moverFoto(-1); else if(e.key==="Escape") cerrarFoto(); }
 });
@@ -638,7 +640,7 @@ document.addEventListener("keydown",e=>{
 let CANC={}, SONANDO=null;
 const MUS=new Audio(); MUS.loop=true;
 const MUS_URL={};
-function pararMusica(){ SONANDO=null; MUS.pause(); }
+function pararMusica(){ const m=document.getElementById("estadoMus"); if(m) m.remove(); SONANDO=null; MUS.pause(); }
 async function urlCancion(c){
   if(MUS_URL[c.id]) return MUS_URL[c.id];
   const partes=await Promise.all(Array.from({length:c.n},(_,i)=>DB.collection("mx_media").doc(c.id+"_"+i).get()));
@@ -649,10 +651,13 @@ async function ponerMusica(carpeta){
   pararMusica();
   const c=CANC[carpeta]; if(!c||!DB) return;
   SONANDO=carpeta;
-  try{ const u=await urlCancion(c); if(SONANDO!==carpeta) return; if(MUS.src!==u) MUS.src=u; MUS.currentTime=0; await MUS.play(); }
-  catch(e){ console.log(e); }
+  try{ if(!MUS_URL[c.id]) estado("🎵 Cargando canción…"); const u=await urlCancion(c); estado(); if(SONANDO!==carpeta) return; if(MUS.src!==u) MUS.src=u; MUS.currentTime=0; await MUS.play(); }
+  catch(e){ console.log(e); estado("La canción no sonó: "+(e.name||e.message)+" (manda captura)"); }
 }
 document.addEventListener("visibilitychange",()=>{ if(document.hidden) MUS.pause(); else if(SONANDO) MUS.play().catch(()=>{}); });
+function estado(t){ let e=$("#estadoMus"); if(!t){ if(e) e.remove(); return; }
+  if(!e){ e=document.createElement("div"); e.id="estadoMus"; e.style.cssText="position:fixed;left:12px;right:12px;bottom:80px;z-index:100000;background:#2b2b2b;border:1px solid #e50914;border-radius:10px;padding:12px;text-align:center;font-size:14px"; e.onclick=()=>e.remove(); document.body.appendChild(e); }
+  e.textContent=t; }
 function listaCanciones(){
   return `<h3>Canciones del álbum</h3>`+[...BODA_ORDEN,"Favoritos"].map((k,i)=>`<div style="border-bottom:1px solid #333;padding:10px 0"><b>${esc(BODA_NOM[k]||k)}</b><div style="color:#999;font-size:13px;margin:4px 0">${CANC[k]?"🎵 "+esc(CANC[k].nombre):"Sin canción"}</div>
     <label class="btn info" style="display:inline-block;cursor:pointer">${CANC[k]?"Cambiar":"Poner"} canción<input type="file" accept="audio/*" style="display:none" onchange="subirCancion(${i},this.files[0])"></label>
@@ -662,17 +667,18 @@ const claveCancion=i=>[...BODA_ORDEN,"Favoritos"][i];
 async function borrarPartes(c){ if(c) for(let i=0;i<c.n;i++) await DB.collection("mx_media").doc(c.id+"_"+i).delete(); }
 async function subirCancion(i,f){
   if(!f) return;
-  if(f.size>12*1024*1024){ aviso("La canción pesa más de 12 MB, elige otra"); return; }
+  if(f.size>12*1024*1024){ estado("La canción pesa más de 12 MB, elige otra (toca para cerrar)"); return; }
+  if(!DB){ estado("Sin conexión con Firebase"); return; }
   const k=claveCancion(i), viejo=CANC[k];
   try{
-    aviso("Subiendo canción… no cierres la app");
+    estado("Subiendo canción… no cierres la app");
     const b=await blobB64(f), T=600000, id="song_"+nid(), n=Math.ceil(b.length/T);
-    for(let j=0;j<n;j++) await DB.collection("mx_media").doc(id+"_"+j).set({data:b.slice(j*T,(j+1)*T)});
+    for(let j=0;j<n;j++){ estado(`Subiendo canción: ${j+1} de ${n}. No cierres la app`); await DB.collection("mx_media").doc(id+"_"+j).set({data:b.slice(j*T,(j+1)*T)}); }
     const c={id,n,tipo:f.type||"audio/mpeg",nombre:f.name};
     await DB.collection("mx").doc("canciones").set({[k]:c},{merge:true});
-    CANC[k]=c; editorHome(); aviso("Canción guardada");
+    CANC[k]=c; editorHome(); estado("✅ Canción guardada (toca para cerrar)");
     borrarPartes(viejo).catch(e=>console.log(e));
-  }catch(e){ console.log(e); aviso("No se pudo subir la canción"); }
+  }catch(e){ console.log(e); estado("No se pudo subir: "+(e.code||e.message)+" (manda captura)"); }
 }
 async function quitarCancion(i){
   const k=claveCancion(i), c=CANC[k]; if(!c||!confirm("¿Quitar esta canción?")) return;
